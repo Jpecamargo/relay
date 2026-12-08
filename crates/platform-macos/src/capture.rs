@@ -393,6 +393,13 @@ unsafe extern "C" fn tap_callback(
     let port = state.port;
     let mut reenable = || unsafe { CGEventTapEnable(port, true) };
     if handle_tap_disabled(event_type, &mut reenable, &state.reactivations) {
+        // Raro, e enquanto o tap esteve fora os eventos passaram direto para o Mac.
+        let why = if event_type == TAP_DISABLED_BY_TIMEOUT {
+            "timeout"
+        } else {
+            "input do usuário"
+        };
+        tracing::warn!(why, "tap de eventos desligado pelo macOS, reativado");
         return event;
     }
     if Ev(event).int(FIELD_SOURCE_USER_DATA) == RELAY_USER_DATA {

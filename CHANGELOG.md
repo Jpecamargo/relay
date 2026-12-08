@@ -6,6 +6,11 @@ Cada versão publicada ganha uma seção `## X.Y.Z`; o texto dela vira as notas 
 
 ## Não publicado
 
+## 0.3.13
+
+- Com o foco no PC, o cursor do Mac não fica mais andando junto: a vigia do cursor roda também sem movimento capturado e o devolve ao lugar em até 100 ms.
+- O log registra quando o macOS desliga a captura de eventos e cada vez que o cursor do Mac escapa.
+
 ## 0.3.12
 
 - "Manter Mac ativo" também no painel (clique no ícone da barra de menus), junto de "Travar cursor" e "Pausar compartilhamento". Painel e menu ficam sincronizados. No agente Windows a opção não aparece.

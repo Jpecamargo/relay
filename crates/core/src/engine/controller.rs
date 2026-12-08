@@ -369,9 +369,14 @@ impl<Cap: InputCapture, Cur: CursorControl, Inj: InputInjector> Controller<Cap, 
         }
     }
 
-    /// Relógio do laço da captura: fecha pinça parada. Chame também quando não há eventos.
+    /// Relógio do laço da captura: fecha pinça parada e vigia o cursor do Mac com o foco no PC
+    /// (sem depender de movimento capturado: se o tap cair, nenhum chega). Chame também quando
+    /// não há eventos.
     pub fn tick(&mut self, now: Instant) {
         self.end_pinch_if_idle(now);
+        if self.focus == Focus::Remote {
+            self.hold_mac_cursor(now);
+        }
     }
 
     fn on_move(&mut self, dx: i32, dy: i32, pos: (f64, f64), now: Instant) {
@@ -443,10 +448,11 @@ impl<Cap: InputCapture, Cur: CursorControl, Inj: InputInjector> Controller<Cap, 
         if (p.0 - self.last_pos.0).abs() <= 2 && (p.1 - self.last_pos.1).abs() <= 2 {
             return;
         }
-        if self.cursor_escapes == 0 {
-            tracing::warn!(pos = ?p, anchor = ?self.last_pos, "cursor do Mac andou com o foco no PC: reassociado pelo sistema, reafirmando");
-        }
         self.cursor_escapes += 1;
+        // Toda escapada conta, mas o log rareia se o sistema insistir (1, 2, 4, 8...).
+        if self.cursor_escapes.is_power_of_two() {
+            tracing::warn!(pos = ?p, anchor = ?self.last_pos, n = self.cursor_escapes, "cursor do Mac andou com o foco no PC: reassociado pelo sistema, reafirmando");
+        }
         self.capture.set_swallow(true);
         if let Err(e) = self.cursor.associate(false) {
             tracing::warn!("desassociar o mouse falhou: {e}");
@@ -1093,6 +1099,37 @@ mod tests {
             ]
         );
         assert_eq!(r.drain_fast().len(), 2, "o movimento segue para o PC");
+    }
+
+    #[test]
+    fn tick_devolve_o_cursor_do_mac_mesmo_sem_movimento_capturado() {
+        let mut r = rig();
+        r.mv(5, 0, (1439.0, 450.0));
+        r.log.lock().unwrap().clear();
+        // Tap caído: nenhum MouseMove chega, mas o cursor real do Mac anda.
+        *r.cursor.lock().unwrap() = (1300, 450);
+        r.ctl.tick(r.t0 + CURSOR_CHECK_EVERY);
+        assert_eq!(
+            calls(&r.log),
+            [
+                "swallow(true)",
+                "associate(false)",
+                "warp(1439,450)",
+                "hide"
+            ]
+        );
+        // Com o foco local o relógio não mexe no cursor.
+        r.ctl.on_message(
+            Message::FocusReturn {
+                display_id: MAC.into(),
+                point_px: (1439, 450),
+            },
+            r.t0,
+        );
+        r.log.lock().unwrap().clear();
+        *r.cursor.lock().unwrap() = (100, 100);
+        r.ctl.tick(r.t0 + CURSOR_CHECK_EVERY * 3);
+        assert!(calls(&r.log).is_empty());
     }
 
     #[test]
