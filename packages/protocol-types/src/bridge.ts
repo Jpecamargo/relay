@@ -83,6 +83,8 @@ export interface MacCommandMap {
   /** "Manter Mac ativo" (zera o ocioso para o Teams não ficar ausente). `Err("unsupported")` fora do Mac. */
   get_keep_active: { args: void; result: boolean };
   set_keep_active: { args: { enabled: boolean }; result: void };
+  /** Pede administrador (UAC) e reinstala/reinicia o RelayService. `Err("unsupported")` fora do Windows. */
+  repair_service: { args: void; result: void };
 }
 
 export type CommandMap = MacCommandMap;
@@ -127,6 +129,7 @@ export const COMMANDS = {
   set_update_available: "set_update_available",
   get_keep_active: "get_keep_active",
   set_keep_active: "set_keep_active",
+  repair_service: "repair_service",
 } as const satisfies { [K in CommandName]: K };
 
 /** Payload de cada evento core→UI. */

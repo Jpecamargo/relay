@@ -76,10 +76,27 @@ function Permissions({ onError }: { onError: (m: string) => void }) {
 
 function WindowsSection({ onError }: { onError: (m: string) => void }) {
   const [svc, setSvc] = useState<ServiceStatus | null>(null);
+  const [repairing, setRepairing] = useState(false);
+  const refresh = () => invokeCommand("get_service_status").then(setSvc, (e) => onError(errorMessage(e)));
   useEffect(() => {
-    invokeCommand("get_service_status").then(setSvc, (e) => onError(errorMessage(e)));
+    void refresh();
   }, [onError]);
   if (!svc) return null;
+  const ready = svc.installed && svc.running && svc.helper_active;
+  const repair = async () => {
+    onError("");
+    setRepairing(true);
+    try {
+      await invokeCommand("repair_service");
+      // O helper sobe em seguida e o pipe reconecta em até 1 s.
+      await new Promise((r) => setTimeout(r, 3000));
+    } catch (e) {
+      onError(errorMessage(e));
+    } finally {
+      await refresh();
+      setRepairing(false);
+    }
+  };
   const rows: ReadonlyArray<[string, boolean, string, string]> = [
     ["Serviço do Relay", svc.installed && svc.running, svc.installed ? (svc.running ? "Em execução" : "Parado") : "Não instalado", svc.installed ? "warn" : "danger"],
     ["Helper de entrada", svc.helper_active, svc.helper_active ? "Ativo" : "Inativo", "warn"],
@@ -95,6 +112,14 @@ function WindowsSection({ onError }: { onError: (m: string) => void }) {
           <span className={styles.muted}>{text}</span>
         </div>
       ))}
+      {ready ? null : (
+        <div className={styles.row}>
+          <span className={styles.muted}>Sem o serviço o Relay para no UAC e em janelas de administrador, como o Gerenciador de Tarefas.</span>
+          <Button onClick={repair} disabled={repairing}>
+            {repairing ? "Ativando…" : "Ativar (pede administrador)"}
+          </Button>
+        </div>
+      )}
     </Section>
   );
 }

@@ -44,6 +44,59 @@ pub fn open_target(target: &str) -> Result<(), PlatformError> {
     Err(PlatformError::Unsupported)
 }
 
+/// `ERROR_CANCELLED`: a pessoa disse "Não" no UAC.
+pub const UAC_DECLINED: u32 = 1223;
+
+/// Roda `file params` como administrador (o Windows mostra o UAC), sem janela, e espera até
+/// `timeout_ms`. `Ok(código de saída)`; recusa no UAC vira `Err` com texto próprio.
+#[cfg(windows)]
+pub fn run_elevated(file: &str, params: &str, timeout_ms: u32) -> Result<u32, PlatformError> {
+    use windows::Win32::Foundation::CloseHandle;
+    use windows::Win32::System::Threading::{GetExitCodeProcess, WaitForSingleObject};
+    use windows::Win32::UI::Shell::{SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW, ShellExecuteExW};
+    use windows::Win32::UI::WindowsAndMessaging::SW_HIDE;
+    use windows::core::{HRESULT, HSTRING, PCWSTR, w};
+
+    let file = HSTRING::from(file);
+    let params = HSTRING::from(params);
+    let mut info = SHELLEXECUTEINFOW {
+        cbSize: size_of::<SHELLEXECUTEINFOW>() as u32,
+        fMask: SEE_MASK_NOCLOSEPROCESS,
+        lpVerb: w!("runas"),
+        lpFile: PCWSTR(file.as_ptr()),
+        lpParameters: PCWSTR(params.as_ptr()),
+        nShow: SW_HIDE.0,
+        ..Default::default()
+    };
+    // SAFETY: `info` e as strings vivem até o fim da chamada; o handle do processo é fechado
+    // abaixo.
+    unsafe {
+        if let Err(e) = ShellExecuteExW(&mut info) {
+            return Err(PlatformError::Platform(
+                if e.code() == HRESULT::from_win32(UAC_DECLINED) {
+                    "permissão de administrador recusada no UAC".into()
+                } else {
+                    format!("não foi possível pedir permissão de administrador: {e}")
+                },
+            ));
+        }
+        if info.hProcess.is_invalid() {
+            return Ok(0);
+        }
+        let _ = WaitForSingleObject(info.hProcess, timeout_ms);
+        let mut code = 0u32;
+        let got = GetExitCodeProcess(info.hProcess, &mut code);
+        let _ = CloseHandle(info.hProcess);
+        got.map_err(|e| PlatformError::Platform(format!("GetExitCodeProcess: {e}")))?;
+        Ok(code)
+    }
+}
+
+#[cfg(not(windows))]
+pub fn run_elevated(_file: &str, _params: &str, _timeout_ms: u32) -> Result<u32, PlatformError> {
+    Err(PlatformError::Unsupported)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

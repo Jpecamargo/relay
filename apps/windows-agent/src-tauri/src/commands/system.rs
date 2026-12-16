@@ -79,6 +79,37 @@ pub fn set_update_available(app: AppHandle, version: Option<String>) {
     tray::set_update_available(&app, version.as_deref());
 }
 
+/// Linha de comando elevada que reinicia o RelayService: para (se rodava, o helper preso cai
+/// junto) e `install` recria/atualiza e inicia (idempotente, espera o STOP_PENDING).
+fn repair_params(service_exe: &str) -> String {
+    format!("/c sc.exe stop RelayService >nul 2>&1 & \"{service_exe}\" install")
+}
+
+/// "Ativar" do serviço (UAC e janelas de administrador): pede administrador uma vez, como o
+/// botão de elevação do AnyDesk, e reinstala/reinicia o RelayService. Bloqueia até o UAC ser
+/// respondido, por isso fora da thread principal.
+#[tauri::command(rename_all = "snake_case")]
+pub async fn repair_service() -> Result<(), String> {
+    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+    let service = exe.with_file_name("relay-service.exe");
+    if !service.exists() {
+        return Err("relay-service.exe não encontrado: reinstale o Relay".into());
+    }
+    let params = repair_params(&service.to_string_lossy());
+    let code = tauri::async_runtime::spawn_blocking(move || {
+        relay_platform_windows::shell::run_elevated("cmd.exe", &params, 60_000)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+    .map_err(|e| e.to_string())?;
+    tracing::info!(code, "serviço reinstalado pelo botão de ativar");
+    if code == 0 {
+        Ok(())
+    } else {
+        Err(format!("o serviço não pôde ser instalado (código {code})"))
+    }
+}
+
 /// "Manter Mac ativo" só existe no Mac: o painel esconde a linha com este erro.
 #[tauri::command(rename_all = "snake_case")]
 pub fn get_keep_active() -> Result<bool, String> {
@@ -95,6 +126,14 @@ pub fn set_keep_active(enabled: bool) -> Result<(), String> {
 mod tests {
     use super::*;
     use crate::backend::MockBackend;
+
+    #[test]
+    fn repair_para_o_servico_e_reinstala_com_o_caminho_entre_aspas() {
+        assert_eq!(
+            repair_params(r"C:\Program Files\Relay Agent\relay-service.exe"),
+            r#"/c sc.exe stop RelayService >nul 2>&1 & "C:\Program Files\Relay Agent\relay-service.exe" install"#
+        );
+    }
 
     #[test]
     fn check_permissions_grants_both() {

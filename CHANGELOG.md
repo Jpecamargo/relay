@@ -6,6 +6,10 @@ Cada versão publicada ganha uma seção `## X.Y.Z`; o texto dela vira as notas 
 
 ## Não publicado
 
+## 0.3.14
+
+- PC: em Ajustes > Este computador, quando o serviço do Relay não está ativo aparece "Ativar (pede administrador)". Aceitando o UAC uma vez, o serviço é reinstalado e reiniciado na hora, e o mouse e o teclado voltam a funcionar no UAC e em janelas de administrador, como o Gerenciador de Tarefas.
+
 ## 0.3.13
 
 - Com o foco no PC, o cursor do Mac não fica mais andando junto: a vigia do cursor roda também sem movimento capturado e o devolve ao lugar em até 100 ms.

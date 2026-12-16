@@ -95,6 +95,12 @@ pub fn set_keep_active(app: AppHandle, enabled: bool) {
     crate::tray::set_keep_active(&app, enabled);
 }
 
+/// O serviço de UAC só existe no Windows.
+#[tauri::command(rename_all = "snake_case")]
+pub fn repair_service() -> Result<(), String> {
+    Err("unsupported".into())
+}
+
 /// A bandeja do Mac não mostra o aviso de atualização: o front já o mostra (no-op).
 #[tauri::command(rename_all = "snake_case")]
 pub fn set_update_available(version: Option<String>) {
